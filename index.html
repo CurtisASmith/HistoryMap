@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Elsinore 1898 — Historical Map Overlay</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    #map { width: 100vw; height: 100vh; }
+
+    #controls {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(4px);
+      padding: 14px 16px;
+      border-radius: 8px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.18);
+      font-family: system-ui, sans-serif;
+      font-size: 13px;
+      min-width: 200px;
+      z-index: 10;
+    }
+    #controls h3 {
+      margin: 0 0 12px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #111;
+      border-bottom: 1px solid #e5e7eb;
+      padding-bottom: 8px;
+    }
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #6b7280;
+      margin-bottom: 6px;
+    }
+    .control-group { margin-bottom: 14px; }
+    .control-group:last-child { margin-bottom: 0; }
+
+    .base-btns { display: flex; gap: 6px; }
+    .base-btn {
+      flex: 1;
+      padding: 5px 0;
+      border: 1px solid #d1d5db;
+      background: #fff;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      color: #374151;
+      transition: all 0.15s;
+    }
+    .base-btn:hover { border-color: #9ca3af; }
+    .base-btn.active {
+      background: #1d4ed8;
+      color: #fff;
+      border-color: #1d4ed8;
+    }
+
+    .opacity-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .opacity-val { font-weight: 600; color: #374151; }
+    input[type=range] {
+      width: 100%;
+      height: 4px;
+      accent-color: #1d4ed8;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="controls">
+    <h3>Elsinore Quad 1898</h3>
+
+    <div class="control-group">
+      <div class="section-label">Base layer</div>
+      <div class="base-btns">
+        <button class="base-btn active" data-layer="satellite">Satellite</button>
+        <button class="base-btn" data-layer="street">Street</button>
+      </div>
+    </div>
+
+    <div class="control-group">
+      <div class="opacity-row">
+        <div class="section-label" style="margin:0">Overlay opacity</div>
+        <div class="opacity-val" id="opacity-val">70%</div>
+      </div>
+      <input type="range" id="opacity" min="0" max="100" value="70" />
+    </div>
+  </div>
+
+  <script>
+    const ESRI_SATELLITE = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+    const OSM = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+    const map = new maplibregl.Map({
+      container: 'map',
+      style: {
+        version: 8,
+        glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
+        sources: {
+          satellite: {
+            type: 'raster',
+            tiles: [ESRI_SATELLITE],
+            tileSize: 256,
+            maxzoom: 19,
+            attribution: '© Esri, Maxar, Earthstar Geographics'
+          },
+          street: {
+            type: 'raster',
+            tiles: [OSM],
+            tileSize: 256,
+            maxzoom: 19,
+            attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          },
+          historical: {
+            type: 'raster',
+            tiles: ['tiles/{z}/{x}/{y}.png'],
+            tileSize: 256,
+            scheme: 'tms',
+            minzoom: 8,
+            maxzoom: 15,
+            bounds: [-117.55, 33.44, -116.94, 34.04],
+            attribution: 'USGS Elsinore Quad 1898'
+          }
+        },
+        layers: [
+          { id: 'satellite-layer', type: 'raster', source: 'satellite' },
+          {
+            id: 'historical-layer',
+            type: 'raster',
+            source: 'historical',
+            paint: { 'raster-opacity': 0.7 }
+          }
+        ]
+      },
+      center: [-117.25, 33.75],
+      zoom: 11
+    });
+
+    map.addControl(new maplibregl.NavigationControl(), 'top-left');
+    map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left');
+
+    // Base layer switching
+    let currentBase = 'satellite';
+    document.querySelectorAll('.base-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const layer = btn.dataset.layer + '-layer';
+        const src = btn.dataset.layer;
+        if (src === currentBase) return;
+
+        document.querySelectorAll('.base-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+
+        map.removeLayer(currentBase + '-layer');
+        map.addLayer({ id: src + '-layer', type: 'raster', source: src }, 'historical-layer');
+        currentBase = src;
+      });
+    });
+
+    // Opacity slider
+    const slider = document.getElementById('opacity');
+    const label = document.getElementById('opacity-val');
+    slider.addEventListener('input', () => {
+      map.setPaintProperty('historical-layer', 'raster-opacity', slider.value / 100);
+      label.textContent = slider.value + '%';
+    });
+  </script>
+</body>
+</html>
