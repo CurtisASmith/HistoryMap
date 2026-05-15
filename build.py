@@ -39,6 +39,12 @@ ERAS = {
         "extent": "7.5 x 7.5 minute",
         "zoom": "8-15",
     },
+    "1967": {
+        "label": "c.1967",
+        "year_max": 1971,
+        "extent": "7.5 x 7.5 minute",
+        "zoom": "8-15",
+    },
     "1974": {
         "label": "c.1974",
         "year_max": 1979,
@@ -219,6 +225,21 @@ def build_era(era, items):
 
     n = sum(1 for _ in tiles_dir.rglob("*.png"))
     print(f"\n  Done: {n} tiles → tiles/{era}/")
+
+    # Write per-cell metadata for frontend staleness display
+    cell_meta = []
+    for t in tiles:
+        name = t["title"].split(" for ")[-1].split(",")[0]
+        cell_meta.append({
+            "name": name,
+            "year": int(t["publicationDate"][:4]),
+        })
+    cell_meta.sort(key=lambda x: x["name"])
+    import json as _json
+    (tiles_dir / "info.json").write_text(_json.dumps({
+        "era": era, "label": cfg["label"], "year_max": cfg["year_max"],
+        "cells": cell_meta,
+    }, indent=2))
 
 
 # ── Main ─────────────────────────────────────────────────────────────────────

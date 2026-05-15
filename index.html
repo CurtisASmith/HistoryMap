@@ -65,6 +65,11 @@
       border-radius: 4px; font-size: 11px; color: #0369a1;
       display: none;
     }
+    #era-note .stale-warn {
+      margin-top: 4px; color: #92400e;
+      background: #fffbeb; border: 1px solid #fcd34d;
+      border-radius: 3px; padding: 3px 6px;
+    }
   </style>
 </head>
 <body>
@@ -88,6 +93,7 @@
       <button class="btn" data-era="1901">1901</button>
       <button class="btn" data-era="1942">1942</button>
       <button class="btn" data-era="1953">c.1953</button>
+      <button class="btn" data-era="1967">c.1967</button>
       <button class="btn" data-era="1974">c.1974</button>
       <button class="btn" data-era="1997">c.1997</button>
     </div>
@@ -109,14 +115,41 @@ const ERA_META = {
   "1901": { label: "1901 — USGS 1:125,000 (30′ quad)", zoom: [8, 14] },
   "1942": { label: "1942/43 — USGS 1:62,500 (15′ quads)", zoom: [8, 15] },
   "1953": { label: "c.1953/54 — USGS 1:24,000 (7.5′ quads)", zoom: [8, 15] },
-  "1974": { label: "c.1967–75 — USGS 1:24,000 (7.5′ quads)", zoom: [8, 15] },
+  "1967": { label: "c.1967 — USGS 1:24,000 (7.5′ quads)", zoom: [8, 15] },
+  "1974": { label: "c.1974 — USGS 1:24,000 (7.5′ quads)", zoom: [8, 15] },
   "1997": { label: "c.1996/97 — USGS 1:24,000 (7.5′ quads)", zoom: [8, 15] },
 };
+
+const ERA_INFO_CACHE = {};
+
+async function loadEraInfo(era) {
+  if (ERA_INFO_CACHE[era]) return ERA_INFO_CACHE[era];
+  try {
+    const r = await fetch(`tiles/${era}/info.json`);
+    ERA_INFO_CACHE[era] = r.ok ? await r.json() : null;
+  } catch { ERA_INFO_CACHE[era] = null; }
+  return ERA_INFO_CACHE[era];
+}
+
+function buildStalenessNote(info) {
+  if (!info || !info.cells || !info.cells.length) return "";
+  const yearMax = info.year_max;
+  const freshThresh = yearMax - 8;
+  const fresh = info.cells.filter(c => c.year >= freshThresh);
+  const stale = info.cells.filter(c => c.year < freshThresh);
+  if (!stale.length) return "";
+  const freshYears = fresh.length ? `${Math.min(...fresh.map(c=>c.year))}–${Math.max(...fresh.map(c=>c.year))}` : null;
+  const staleYears = `${Math.min(...stale.map(c=>c.year))}–${Math.max(...stale.map(c=>c.year))}`;
+  let parts = [];
+  if (fresh.length) parts.push(`${fresh.length} cells updated ${freshYears}`);
+  parts.push(`${stale.length} cells show ${staleYears} data (no newer survey)`);
+  return parts.join(" · ");
+}
 
 // Build sources/layers for all eras
 const eraSources = {};
 const eraLayers  = [];
-for (const era of ["1901","1942","1953","1974","1997"]) {
+for (const era of ["1901","1942","1953","1967","1974","1997"]) {
   const [min, max] = ERA_META[era].zoom;
   eraSources[`era-${era}`] = {
     type: "raster",
@@ -212,7 +245,19 @@ document.querySelectorAll("[data-era]").forEach(btn => {
     if (era !== "none") {
       map.setLayoutProperty(`era-${era}-layer`, "visibility", "visible");
       eraNote.style.display = "block";
-      eraNote.textContent = ERA_META[era].label;
+      eraNote.textContent = "";
+      const labelEl = document.createElement("div");
+      labelEl.textContent = ERA_META[era].label;
+      eraNote.appendChild(labelEl);
+      loadEraInfo(era).then(info => {
+        const staleText = buildStalenessNote(info);
+        if (staleText && currentEra === era) {
+          const warnEl = document.createElement("div");
+          warnEl.className = "stale-warn";
+          warnEl.textContent = staleText;
+          eraNote.appendChild(warnEl);
+        }
+      });
     } else {
       eraNote.style.display = "none";
     }
@@ -227,7 +272,7 @@ const opacityLabel = document.getElementById("opacity-val");
 slider.addEventListener("input", () => {
   opacity = slider.value / 100;
   opacityLabel.textContent = slider.value + "%";
-  for (const era of ["1901","1942","1953","1974","1997"]) {
+  for (const era of ["1901","1942","1953","1967","1974","1997"]) {
     map.setPaintProperty(`era-${era}-layer`, "raster-opacity", opacity);
   }
 });
