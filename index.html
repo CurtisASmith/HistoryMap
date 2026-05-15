@@ -2,180 +2,235 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Elsinore 1898 — Historical Map Overlay</title>
+  <title>Elsinore Historical Map</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css" rel="stylesheet" />
   <script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; }
+    body { margin: 0; font-family: system-ui, sans-serif; }
     #map { width: 100vw; height: 100vh; }
 
     #controls {
       position: absolute;
-      top: 12px;
-      right: 12px;
-      background: rgba(255, 255, 255, 0.92);
+      top: 12px; right: 12px;
+      background: rgba(255,255,255,0.93);
       backdrop-filter: blur(4px);
       padding: 14px 16px;
       border-radius: 8px;
       box-shadow: 0 2px 12px rgba(0,0,0,0.18);
-      font-family: system-ui, sans-serif;
-      font-size: 13px;
-      min-width: 200px;
+      min-width: 260px;
+      max-width: 300px;
       z-index: 10;
     }
     #controls h3 {
       margin: 0 0 12px;
-      font-size: 14px;
-      font-weight: 600;
-      color: #111;
+      font-size: 14px; font-weight: 700; color: #111;
       border-bottom: 1px solid #e5e7eb;
       padding-bottom: 8px;
     }
-    .section-label {
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: #6b7280;
-      margin-bottom: 6px;
+    .group { margin-bottom: 13px; }
+    .group:last-child { margin-bottom: 0; }
+    .group-label {
+      font-size: 10px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.07em;
+      color: #6b7280; margin-bottom: 6px;
     }
-    .control-group { margin-bottom: 14px; }
-    .control-group:last-child { margin-bottom: 0; }
 
-    .base-btns { display: flex; gap: 6px; }
-    .base-btn {
-      flex: 1;
-      padding: 5px 0;
+    .btn-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .btn {
+      padding: 4px 9px;
       border: 1px solid #d1d5db;
       background: #fff;
-      border-radius: 5px;
+      border-radius: 4px;
       cursor: pointer;
-      font-size: 12px;
-      font-weight: 500;
-      color: #374151;
-      transition: all 0.15s;
+      font-size: 12px; font-weight: 500; color: #374151;
+      transition: all 0.12s;
+      white-space: nowrap;
     }
-    .base-btn:hover { border-color: #9ca3af; }
-    .base-btn.active {
-      background: #1d4ed8;
-      color: #fff;
-      border-color: #1d4ed8;
-    }
+    .btn:hover { border-color: #9ca3af; background: #f9fafb; }
+    .btn.active { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
+    .btn.active-off { background: #6b7280; color: #fff; border-color: #6b7280; }
 
     .opacity-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 6px;
+      display: flex; align-items: center;
+      justify-content: space-between; margin-bottom: 5px;
     }
-    .opacity-val { font-weight: 600; color: #374151; }
-    input[type=range] {
-      width: 100%;
-      height: 4px;
-      accent-color: #1d4ed8;
+    .opacity-val { font-size: 12px; font-weight: 600; color: #374151; }
+    input[type=range] { width: 100%; accent-color: #1d4ed8; }
+
+    #era-note {
+      margin-top: 8px; padding: 6px 8px;
+      background: #f0f9ff; border: 1px solid #bae6fd;
+      border-radius: 4px; font-size: 11px; color: #0369a1;
+      display: none;
     }
   </style>
 </head>
 <body>
-  <div id="map"></div>
-  <div id="controls">
-    <h3>Elsinore Quad 1898</h3>
+<div id="map"></div>
+<div id="controls">
+  <h3>Elsinore Historical Map</h3>
 
-    <div class="control-group">
-      <div class="section-label">Base layer</div>
-      <div class="base-btns">
-        <button class="base-btn active" data-layer="satellite">Satellite</button>
-        <button class="base-btn" data-layer="street">Street</button>
-      </div>
-    </div>
-
-    <div class="control-group">
-      <div class="opacity-row">
-        <div class="section-label" style="margin:0">Overlay opacity</div>
-        <div class="opacity-val" id="opacity-val">70%</div>
-      </div>
-      <input type="range" id="opacity" min="0" max="100" value="70" />
+  <div class="group">
+    <div class="group-label">Base layer</div>
+    <div class="btn-row">
+      <button class="btn active" data-base="satellite">Satellite</button>
+      <button class="btn" data-base="street">Street</button>
+      <button class="btn" data-base="topo">USGS Topo</button>
     </div>
   </div>
 
-  <script>
-    const ESRI_SATELLITE = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-    const OSM = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  <div class="group">
+    <div class="group-label">Historical overlay</div>
+    <div class="btn-row">
+      <button class="btn active-off" data-era="none">Off</button>
+      <button class="btn" data-era="1901">1901</button>
+      <button class="btn" data-era="1942">1942</button>
+      <button class="btn" data-era="1953">c.1953</button>
+      <button class="btn" data-era="1974">c.1974</button>
+      <button class="btn" data-era="1997">c.1997</button>
+    </div>
+    <div id="era-note"></div>
+  </div>
 
-    const map = new maplibregl.Map({
-      container: 'map',
-      style: {
-        version: 8,
-        glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
-        sources: {
-          satellite: {
-            type: 'raster',
-            tiles: [ESRI_SATELLITE],
-            tileSize: 256,
-            maxzoom: 19,
-            attribution: '© Esri, Maxar, Earthstar Geographics'
-          },
-          street: {
-            type: 'raster',
-            tiles: [OSM],
-            tileSize: 256,
-            maxzoom: 19,
-            attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          },
-          historical: {
-            type: 'raster',
-            tiles: ['tiles/{z}/{x}/{y}.png'],
-            tileSize: 256,
-            scheme: 'tms',
-            minzoom: 8,
-            maxzoom: 15,
-            bounds: [-117.55, 33.44, -116.94, 34.04],
-            attribution: 'USGS Elsinore Quad 1898'
-          }
-        },
-        layers: [
-          { id: 'satellite-layer', type: 'raster', source: 'satellite' },
-          {
-            id: 'historical-layer',
-            type: 'raster',
-            source: 'historical',
-            paint: { 'raster-opacity': 0.7 }
-          }
-        ]
+  <div class="group">
+    <div class="opacity-row">
+      <div class="group-label" style="margin:0">Overlay opacity</div>
+      <div class="opacity-val" id="opacity-val">70%</div>
+    </div>
+    <input type="range" id="opacity" min="0" max="100" value="70" />
+  </div>
+</div>
+
+<script>
+const ERA_META = {
+  none:  { label: null, zoom: null },
+  "1901": { label: "1901 — USGS 1:125,000 (30′ quad)", zoom: [8, 14] },
+  "1942": { label: "1942/43 — USGS 1:62,500 (15′ quads)", zoom: [8, 15] },
+  "1953": { label: "c.1953/54 — USGS 1:24,000 (7.5′ quads)", zoom: [8, 15] },
+  "1974": { label: "c.1967–75 — USGS 1:24,000 (7.5′ quads)", zoom: [8, 15] },
+  "1997": { label: "c.1996/97 — USGS 1:24,000 (7.5′ quads)", zoom: [8, 15] },
+};
+
+// Build sources/layers for all eras
+const eraSources = {};
+const eraLayers  = [];
+for (const era of ["1901","1942","1953","1974","1997"]) {
+  const [min, max] = ERA_META[era].zoom;
+  eraSources[`era-${era}`] = {
+    type: "raster",
+    tiles: [`tiles/${era}/{z}/{x}/{y}.png`],
+    tileSize: 256,
+    scheme: "tms",
+    minzoom: min, maxzoom: max,
+    attribution: `USGS Historical Topo ${ERA_META[era].label}`,
+  };
+  eraLayers.push({
+    id: `era-${era}-layer`,
+    type: "raster",
+    source: `era-${era}`,
+    layout: { visibility: "none" },
+    paint: { "raster-opacity": 0.7 },
+  });
+}
+
+const map = new maplibregl.Map({
+  container: "map",
+  style: {
+    version: 8,
+    sources: {
+      satellite: {
+        type: "raster",
+        tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+        tileSize: 256, maxzoom: 19,
+        attribution: "© Esri, Maxar, Earthstar Geographics",
       },
-      center: [-117.25, 33.75],
-      zoom: 11
+      street: {
+        type: "raster",
+        tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+        tileSize: 256, maxzoom: 19,
+        attribution: "© OpenStreetMap contributors",
+      },
+      topo: {
+        type: "raster",
+        tiles: ["https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}"],
+        tileSize: 256, maxzoom: 16,
+        attribution: "USGS National Map",
+      },
+      ...eraSources,
+    },
+    layers: [
+      { id: "satellite-layer", type: "raster", source: "satellite" },
+      { id: "street-layer",    type: "raster", source: "street", layout: { visibility: "none" } },
+      { id: "topo-layer",      type: "raster", source: "topo",   layout: { visibility: "none" } },
+      ...eraLayers,
+    ],
+  },
+  center: [-117.25, 33.75],
+  zoom: 11,
+});
+
+map.addControl(new maplibregl.NavigationControl(), "top-left");
+map.addControl(new maplibregl.ScaleControl({ unit: "imperial" }), "bottom-left");
+
+// ── State ──────────────────────────────────────────────────────────────────
+let currentBase = "satellite";
+let currentEra  = "none";
+let opacity     = 0.7;
+
+// ── Base layer ─────────────────────────────────────────────────────────────
+document.querySelectorAll("[data-base]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    if (btn.dataset.base === currentBase) return;
+    document.querySelectorAll("[data-base]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    map.setLayoutProperty(currentBase + "-layer", "visibility", "none");
+    map.setLayoutProperty(btn.dataset.base + "-layer", "visibility", "visible");
+    currentBase = btn.dataset.base;
+  });
+});
+
+// ── Era overlay ────────────────────────────────────────────────────────────
+const eraNote = document.getElementById("era-note");
+
+document.querySelectorAll("[data-era]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const era = btn.dataset.era;
+    if (era === currentEra) return;
+
+    document.querySelectorAll("[data-era]").forEach(b => {
+      b.classList.remove("active", "active-off");
     });
+    btn.classList.add(era === "none" ? "active-off" : "active");
 
-    map.addControl(new maplibregl.NavigationControl(), 'top-left');
-    map.addControl(new maplibregl.ScaleControl({ unit: 'imperial' }), 'bottom-left');
+    // Hide old era
+    if (currentEra !== "none") {
+      map.setLayoutProperty(`era-${currentEra}-layer`, "visibility", "none");
+    }
+    // Show new era
+    if (era !== "none") {
+      map.setLayoutProperty(`era-${era}-layer`, "visibility", "visible");
+      eraNote.style.display = "block";
+      eraNote.textContent = ERA_META[era].label;
+    } else {
+      eraNote.style.display = "none";
+    }
+    currentEra = era;
+  });
+});
 
-    // Base layer switching
-    let currentBase = 'satellite';
-    document.querySelectorAll('.base-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const layer = btn.dataset.layer + '-layer';
-        const src = btn.dataset.layer;
-        if (src === currentBase) return;
+// ── Opacity ────────────────────────────────────────────────────────────────
+const slider = document.getElementById("opacity");
+const opacityLabel = document.getElementById("opacity-val");
 
-        document.querySelectorAll('.base-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-
-        map.removeLayer(currentBase + '-layer');
-        map.addLayer({ id: src + '-layer', type: 'raster', source: src }, 'historical-layer');
-        currentBase = src;
-      });
-    });
-
-    // Opacity slider
-    const slider = document.getElementById('opacity');
-    const label = document.getElementById('opacity-val');
-    slider.addEventListener('input', () => {
-      map.setPaintProperty('historical-layer', 'raster-opacity', slider.value / 100);
-      label.textContent = slider.value + '%';
-    });
-  </script>
+slider.addEventListener("input", () => {
+  opacity = slider.value / 100;
+  opacityLabel.textContent = slider.value + "%";
+  for (const era of ["1901","1942","1953","1974","1997"]) {
+    map.setPaintProperty(`era-${era}-layer`, "raster-opacity", opacity);
+  }
+});
+</script>
 </body>
 </html>
