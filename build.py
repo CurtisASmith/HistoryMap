@@ -16,35 +16,38 @@ from pathlib import Path
 # Target area: the original 30' Elsinore quad
 QUAD_BBOX = (-117.5, 33.5, -117.0, 34.0)
 
-# Each era: year range and expected map extent string from TNM API
+# Each era: cutoff year and expected map extent string from TNM API.
+# Tile selection uses "best available as of year_max" — most recent survey
+# per cell up to the cutoff, falling back to older data where nothing newer
+# exists. This gives full coverage even for eras with patchy resurvey history.
 ERAS = {
     "1901": {
         "label": "1901",
-        "year_min": 1898, "year_max": 1905,
+        "year_max": 1905,
         "extent": "30 x 30 minute",
         "zoom": "8-14",
     },
     "1942": {
         "label": "1942",
-        "year_min": 1940, "year_max": 1946,
+        "year_max": 1946,
         "extent": "15 x 15 minute",
         "zoom": "8-15",
     },
     "1953": {
         "label": "c.1953",
-        "year_min": 1950, "year_max": 1960,
+        "year_max": 1960,
         "extent": "7.5 x 7.5 minute",
         "zoom": "8-15",
     },
     "1974": {
         "label": "c.1974",
-        "year_min": 1965, "year_max": 1979,
+        "year_max": 1979,
         "extent": "7.5 x 7.5 minute",
         "zoom": "8-15",
     },
     "1997": {
         "label": "c.1997",
-        "year_min": 1990, "year_max": 1999,
+        "year_max": 1999,
         "extent": "7.5 x 7.5 minute",
         "zoom": "8-15",
     },
@@ -81,22 +84,49 @@ def fetch_all_items(bbox):
     return all_items
 
 
+EXTENT_SIZE = {
+    "30 x 30 minute":  0.5,
+    "15 x 15 minute":  0.25,
+    "7.5 x 7.5 minute": 0.125,
+}
+
+def _bbox_ok(item, expected_degrees):
+    """True if item's bbox matches the expected extent size (±1%)."""
+    b = item["boundingBox"]
+    w = round(b["maxX"] - b["minX"], 6)
+    h = round(b["maxY"] - b["minY"], 6)
+    return abs(w - expected_degrees) < 0.002 and abs(h - expected_degrees) < 0.002
+
+
 def select_tiles(items, era):
-    """For an era, return one best-quality tile per geographic cell."""
+    """For an era, return one best-quality tile per geographic cell.
+
+    Uses 'best available as of year_max': picks the most recently surveyed
+    edition per cell with publicationDate <= year_max, then the largest scan
+    among editions tied for that year (best scan quality).
+    """
     cfg = ERAS[era]
+    expected_size = EXTENT_SIZE.get(cfg["extent"])
     candidates = [
         it for it in items
-        if cfg["year_min"] <= int(it.get("publicationDate", "0")[:4]) <= cfg["year_max"]
+        if int(it.get("publicationDate", "0")[:4]) <= cfg["year_max"]
         and it.get("extent", "") == cfg["extent"]
         and it.get("urls", {}).get("GeoTIFF")
+        and (expected_size is None or _bbox_ok(it, expected_size))
     ]
-    # Group by bbox, pick largest file per cell (best scan quality)
+    # Group by bbox cell
     by_cell = defaultdict(list)
     for it in candidates:
         b = it["boundingBox"]
         key = (b["minX"], b["minY"], b["maxX"], b["maxY"])
         by_cell[key].append(it)
-    return [max(eds, key=lambda x: x.get("sizeInBytes", 0)) for eds in by_cell.values()]
+    # Per cell: most recent survey year, then largest file within that year
+    selected = []
+    for editions in by_cell.values():
+        latest_year = max(int(e["publicationDate"][:4]) for e in editions)
+        latest_eds  = [e for e in editions if int(e["publicationDate"][:4]) == latest_year]
+        selected.append(max(latest_eds, key=lambda x: x.get("sizeInBytes", 0)))
+    return selected
 
 
 # ── Pipeline ─────────────────────────────────────────────────────────────────
