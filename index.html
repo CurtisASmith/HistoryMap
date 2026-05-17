@@ -19,8 +19,8 @@
       padding: 14px 16px;
       border-radius: 8px;
       box-shadow: 0 2px 12px rgba(0,0,0,0.18);
-      min-width: 260px;
-      max-width: 300px;
+      min-width: 240px;
+      max-width: 280px;
       z-index: 10;
     }
     #controls h3 {
@@ -65,11 +65,6 @@
       border-radius: 4px; font-size: 11px; color: #0369a1;
       display: none;
     }
-    #era-note .stale-warn {
-      margin-top: 4px; color: #92400e;
-      background: #fffbeb; border: 1px solid #fcd34d;
-      border-radius: 3px; padding: 3px 6px;
-    }
   </style>
 </head>
 <body>
@@ -90,41 +85,11 @@
     <div class="group-label">Historical overlay</div>
     <div class="btn-row">
       <button class="btn active-off" data-era="none">Off</button>
-      <button class="btn" data-era="1901">1901</button>
+      <button class="btn" data-era="1901">~1901</button>
       <button class="btn" data-era="1942">1942</button>
       <button class="btn" data-era="1953">c.1953</button>
-      <button class="btn" data-era="1967">c.1967</button>
-      <button class="btn" data-era="1974">c.1974</button>
-      <button class="btn" data-era="1997">c.1997</button>
     </div>
     <div id="era-note"></div>
-  </div>
-
-  <div class="group">
-    <div class="group-label">Land cover (NLCD)</div>
-    <div class="btn-row">
-      <button class="btn active-off" data-nlcd="none">Off</button>
-      <button class="btn" data-nlcd="2001">2001</button>
-      <button class="btn" data-nlcd="2006">2006</button>
-      <button class="btn" data-nlcd="2011">2011</button>
-      <button class="btn" data-nlcd="2016">2016</button>
-      <button class="btn" data-nlcd="2021">2021</button>
-    </div>
-  </div>
-
-  <div class="group">
-    <div class="group-label">Roads &amp; land use (OHM)</div>
-    <div style="display:flex;align-items:center;gap:6px">
-      <button class="btn active-off" id="ohm-toggle">Off</button>
-      <span style="font-size:10px;color:#9ca3af;font-style:italic">coverage varies by area</span>
-    </div>
-    <div id="ohm-year-row" style="display:none;margin-top:6px">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:3px">
-        <span class="group-label" style="margin:0">Year</span>
-        <span id="ohm-year-val" style="font-size:12px;font-weight:600;color:#374151">1970</span>
-      </div>
-      <input type="range" id="ohm-year" min="1850" max="2024" value="1970" />
-    </div>
   </div>
 
   <div class="group">
@@ -138,45 +103,15 @@
 
 <script>
 const ERA_META = {
-  none:  { label: null, zoom: null },
-  "1901": { label: "1901 — USGS 1:125,000 (30′ quad)", zoom: [8, 14] },
+  none:  { label: null },
+  "1901": { label: "~1901 — USGS 1:125,000 (30′ quad)", zoom: [8, 14] },
   "1942": { label: "1942/43 — USGS 1:62,500 (15′ quads)", zoom: [8, 15] },
   "1953": { label: "c.1953/54 — USGS 1:24,000 (7.5′ quads)", zoom: [8, 15] },
-  "1967": { label: "c.1967 — USGS 1:24,000 (7.5′ quads)", zoom: [8, 15] },
-  "1974": { label: "c.1974 — USGS 1:24,000 (7.5′ quads)", zoom: [8, 15] },
-  "1997": { label: "c.1996/97 — USGS 1:24,000 (7.5′ quads)", zoom: [8, 15] },
 };
 
-const ERA_INFO_CACHE = {};
-
-async function loadEraInfo(era) {
-  if (ERA_INFO_CACHE[era]) return ERA_INFO_CACHE[era];
-  try {
-    const r = await fetch(`tiles/${era}/info.json`);
-    ERA_INFO_CACHE[era] = r.ok ? await r.json() : null;
-  } catch { ERA_INFO_CACHE[era] = null; }
-  return ERA_INFO_CACHE[era];
-}
-
-function buildStalenessNote(info) {
-  if (!info || !info.cells || !info.cells.length) return "";
-  const yearMax = info.year_max;
-  const freshThresh = yearMax - 8;
-  const fresh = info.cells.filter(c => c.year >= freshThresh);
-  const stale = info.cells.filter(c => c.year < freshThresh);
-  if (!stale.length) return "";
-  const freshYears = fresh.length ? `${Math.min(...fresh.map(c=>c.year))}–${Math.max(...fresh.map(c=>c.year))}` : null;
-  const staleYears = `${Math.min(...stale.map(c=>c.year))}–${Math.max(...stale.map(c=>c.year))}`;
-  let parts = [];
-  if (fresh.length) parts.push(`${fresh.length} cells updated ${freshYears}`);
-  parts.push(`${stale.length} cells show ${staleYears} data (no newer survey)`);
-  return parts.join(" · ");
-}
-
-// Build sources/layers for all eras
 const eraSources = {};
 const eraLayers  = [];
-for (const era of ["1901","1942","1953","1967","1974","1997"]) {
+for (const era of ["1901", "1942", "1953"]) {
   const [min, max] = ERA_META[era].zoom;
   eraSources[`era-${era}`] = {
     type: "raster",
@@ -190,29 +125,6 @@ for (const era of ["1901","1942","1953","1967","1974","1997"]) {
     id: `era-${era}-layer`,
     type: "raster",
     source: `era-${era}`,
-    layout: { visibility: "none" },
-    paint: { "raster-opacity": 0.7 },
-  });
-}
-
-// ── NLCD sources/layers ────────────────────────────────────────────────────
-const NLCD_YEARS = ["2001", "2006", "2011", "2016", "2021"];
-const NLCD_WMS = "https://www.mrlc.gov/geoserver/mrlc_display/wms"
-  + "?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&STYLES="
-  + "&CRS=EPSG:3857&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=TRUE";
-const nlcdSources = {};
-const nlcdLayers  = [];
-for (const yr of NLCD_YEARS) {
-  nlcdSources[`nlcd-${yr}`] = {
-    type: "raster",
-    tiles: [`${NLCD_WMS}&LAYERS=NLCD_${yr}_Land_Cover_L48&BBOX={bbox-epsg-3857}`],
-    tileSize: 256,
-    attribution: "MRLC/USGS National Land Cover Database",
-  };
-  nlcdLayers.push({
-    id: `nlcd-${yr}-layer`,
-    type: "raster",
-    source: `nlcd-${yr}`,
     layout: { visibility: "none" },
     paint: { "raster-opacity": 0.7 },
   });
@@ -242,14 +154,12 @@ const map = new maplibregl.Map({
         attribution: "USGS National Map",
       },
       ...eraSources,
-      ...nlcdSources,
     },
     layers: [
       { id: "satellite-layer", type: "raster", source: "satellite" },
       { id: "street-layer",    type: "raster", source: "street", layout: { visibility: "none" } },
       { id: "topo-layer",      type: "raster", source: "topo",   layout: { visibility: "none" } },
       ...eraLayers,
-      ...nlcdLayers,
     ],
   },
   center: [-117.25, 33.75],
@@ -262,93 +172,7 @@ map.addControl(new maplibregl.ScaleControl({ unit: "imperial" }), "bottom-left")
 // ── State ──────────────────────────────────────────────────────────────────
 let currentBase = "satellite";
 let currentEra  = "none";
-let currentNLCD = "none";
-let ohmActive   = false;
-let ohmDecYear  = 1970.0;
 let opacity     = 0.7;
-
-// ── OHM date filter helpers ────────────────────────────────────────────────
-function ohmDateConditions(decYear) {
-  return [
-    ["any", ["==", ["get", "start_decdate"], 0], ["<=", ["get", "start_decdate"], decYear]],
-    ["any", ["==", ["get", "end_decdate"],   0], [">",  ["get", "end_decdate"],   decYear]],
-  ];
-}
-
-const OHM_ROAD_MAJOR = ["motorway","motorway_link","trunk","trunk_link",
-                        "primary","primary_link","secondary","secondary_link"];
-const OHM_ROAD_MINOR = ["tertiary","tertiary_link","residential",
-                        "unclassified","road","service"];
-
-function updateOhmFilters() {
-  const conds = ohmDateConditions(ohmDecYear);
-  map.setFilter("ohm-landuse",     ["all", ...conds]);
-  map.setFilter("ohm-roads-major", ["all",
-    ["in", ["get", "highway"], ["literal", OHM_ROAD_MAJOR]], ...conds]);
-  map.setFilter("ohm-roads-minor", ["all",
-    ["in", ["get", "highway"], ["literal", OHM_ROAD_MINOR]], ...conds]);
-}
-
-// ── OHM — add source and layers after map loads ────────────────────────────
-map.on("load", () => {
-  map.addSource("ohm", {
-    type: "vector",
-    tiles: ["https://vtiles.openhistoricalmap.org/maps/ohm/{z}/{x}/{y}"],
-    minzoom: 0, maxzoom: 20,
-    attribution: '<a href="https://www.openhistoricalmap.org/copyright">OpenHistoricalMap</a>',
-  });
-
-  const conds = ohmDateConditions(ohmDecYear);
-
-  map.addLayer({
-    id: "ohm-landuse",
-    type: "fill",
-    source: "ohm",
-    "source-layer": "landuse_areas",
-    minzoom: 8,
-    layout: { visibility: "none" },
-    filter: ["all", ...conds],
-    paint: {
-      "fill-color": ["match", ["get", "class"],
-        "residential",                                    "rgba(252,176,176,0.45)",
-        ["commercial", "retail"],                         "rgba(255,195,100,0.45)",
-        ["industrial", "construction"],                   "rgba(169,169,218,0.45)",
-        ["farmland","farm","orchard","vineyard","allotments"], "rgba(167,219,141,0.45)",
-        ["park","forest","grass","wood","recreation_ground"],  "rgba(102,187,106,0.40)",
-        "military",                                       "rgba(192,140,140,0.45)",
-        "rgba(200,200,200,0.0)"
-      ],
-    },
-  });
-
-  map.addLayer({
-    id: "ohm-roads-major",
-    type: "line",
-    source: "ohm",
-    "source-layer": "transport_lines",
-    minzoom: 7,
-    layout: { visibility: "none" },
-    filter: ["all", ["in", ["get", "highway"], ["literal", OHM_ROAD_MAJOR]], ...conds],
-    paint: {
-      "line-color": "#e67e22",
-      "line-width": ["interpolate",["linear"],["zoom"], 7,1, 12,2.5, 16,5],
-    },
-  });
-
-  map.addLayer({
-    id: "ohm-roads-minor",
-    type: "line",
-    source: "ohm",
-    "source-layer": "transport_lines",
-    minzoom: 11,
-    layout: { visibility: "none" },
-    filter: ["all", ["in", ["get", "highway"], ["literal", OHM_ROAD_MINOR]], ...conds],
-    paint: {
-      "line-color": "#7f8c8d",
-      "line-width": ["interpolate",["linear"],["zoom"], 11,0.5, 14,1.5],
-    },
-  });
-});
 
 // ── Base layer ─────────────────────────────────────────────────────────────
 document.querySelectorAll("[data-base]").forEach(btn => {
@@ -370,76 +194,21 @@ document.querySelectorAll("[data-era]").forEach(btn => {
     const era = btn.dataset.era;
     if (era === currentEra) return;
 
-    document.querySelectorAll("[data-era]").forEach(b => {
-      b.classList.remove("active", "active-off");
-    });
+    document.querySelectorAll("[data-era]").forEach(b => b.classList.remove("active", "active-off"));
     btn.classList.add(era === "none" ? "active-off" : "active");
 
-    // Hide old era
     if (currentEra !== "none") {
       map.setLayoutProperty(`era-${currentEra}-layer`, "visibility", "none");
     }
-    // Show new era
     if (era !== "none") {
       map.setLayoutProperty(`era-${era}-layer`, "visibility", "visible");
       eraNote.style.display = "block";
-      eraNote.textContent = "";
-      const labelEl = document.createElement("div");
-      labelEl.textContent = ERA_META[era].label;
-      eraNote.appendChild(labelEl);
-      loadEraInfo(era).then(info => {
-        const staleText = buildStalenessNote(info);
-        if (staleText && currentEra === era) {
-          const warnEl = document.createElement("div");
-          warnEl.className = "stale-warn";
-          warnEl.textContent = staleText;
-          eraNote.appendChild(warnEl);
-        }
-      });
+      eraNote.textContent = ERA_META[era].label;
     } else {
       eraNote.style.display = "none";
     }
     currentEra = era;
   });
-});
-
-// ── NLCD overlay ───────────────────────────────────────────────────────────
-document.querySelectorAll("[data-nlcd]").forEach(btn => {
-  btn.addEventListener("click", () => {
-    const yr = btn.dataset.nlcd;
-    if (yr === currentNLCD) return;
-    document.querySelectorAll("[data-nlcd]").forEach(b => b.classList.remove("active", "active-off"));
-    btn.classList.add(yr === "none" ? "active-off" : "active");
-    if (currentNLCD !== "none") {
-      map.setLayoutProperty(`nlcd-${currentNLCD}-layer`, "visibility", "none");
-    }
-    if (yr !== "none") {
-      map.setLayoutProperty(`nlcd-${yr}-layer`, "visibility", "visible");
-    }
-    currentNLCD = yr;
-  });
-});
-
-// ── OHM overlay ────────────────────────────────────────────────────────────
-const ohmToggleBtn = document.getElementById("ohm-toggle");
-const ohmYearInput = document.getElementById("ohm-year");
-const ohmYearVal   = document.getElementById("ohm-year-val");
-const ohmYearRow   = document.getElementById("ohm-year-row");
-const OHM_LAYERS   = ["ohm-landuse", "ohm-roads-major", "ohm-roads-minor"];
-
-ohmToggleBtn.addEventListener("click", () => {
-  ohmActive = !ohmActive;
-  ohmToggleBtn.className = "btn " + (ohmActive ? "active" : "active-off");
-  ohmToggleBtn.textContent = ohmActive ? "On" : "Off";
-  ohmYearRow.style.display = ohmActive ? "block" : "none";
-  const vis = ohmActive ? "visible" : "none";
-  OHM_LAYERS.forEach(id => map.setLayoutProperty(id, "visibility", vis));
-});
-
-ohmYearInput.addEventListener("input", () => {
-  ohmDecYear = parseFloat(ohmYearInput.value);
-  ohmYearVal.textContent = Math.round(ohmDecYear);
-  updateOhmFilters();
 });
 
 // ── Opacity ────────────────────────────────────────────────────────────────
@@ -449,11 +218,8 @@ const opacityLabel = document.getElementById("opacity-val");
 slider.addEventListener("input", () => {
   opacity = slider.value / 100;
   opacityLabel.textContent = slider.value + "%";
-  for (const era of ["1901","1942","1953","1967","1974","1997"]) {
+  for (const era of ["1901", "1942", "1953"]) {
     map.setPaintProperty(`era-${era}-layer`, "raster-opacity", opacity);
-  }
-  for (const yr of NLCD_YEARS) {
-    map.setPaintProperty(`nlcd-${yr}-layer`, "raster-opacity", opacity);
   }
 });
 </script>
