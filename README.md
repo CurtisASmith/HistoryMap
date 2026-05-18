@@ -1,5 +1,7 @@
 # HistoryMap — Elsinore Area Historical Map Viewer
 
+> **Disclaimer:** This is a personal hobby project, shared as-is for anyone who finds it useful. It is not production-quality code — there is no error handling, no tests, and no guarantees of correctness or stability. Use at your own risk.
+
 Interactive historical map overlay covering the USGS Elsinore 30′ quad area
 (33°30′–34°00′N, 117°00′–117°30′W). Toggle between three historical eras over
 modern satellite, street, or USGS topo basemaps.
